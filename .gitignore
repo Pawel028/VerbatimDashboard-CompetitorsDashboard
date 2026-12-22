@@ -1,0 +1,38 @@
+# Data: guests' reviews and files made from them. Never push these.
+[Dd]ata/
+*.xls
+*.xlsx
+*.xlsm
+*.csv
+*.tsv
+*.pkl
+*.pickle
+*.parquet
+*.db
+*.sqlite*
+*.zip
+
+# Screenshots and notebooks can show review text
+screens/
+screenshots/
+*.ipynb
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Editors and system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+~$*
+*.tmp
