@@ -8,13 +8,14 @@ import os
 
 import pandas as pd
 from dash import Dash, Input, Output, State, dash_table, dcc, html
+from flask import session
 
 from competitors import analytics as an
 from competitors import charts as ch
-from competitors import config, nlp, schema
+from competitors import auth, config, nlp, schema, upload
 from competitors.data import SUBS
 
-BUNDLE = schema.load()
+BUNDLE = schema.load_current()
 T = BUNDLE["tables"]
 HOTELS, REVIEWS, MENTIONS, ISSUES = T["hotels"], T["reviews"], T["mentions"], T["issues"]
 NAME = HOTELS.set_index("hotel_id")["hotel"].to_dict()
@@ -25,6 +26,8 @@ DEFAULT_ID = int(_default.iloc[0] if len(_default) else HOTELS.sort_values("n_re
 
 app = Dash(__name__, title="Competitor Insights", suppress_callback_exceptions=True, update_title=None)
 server = app.server
+auth.init_auth(server)
+upload.init_upload(server)
 app.index_string = """<!DOCTYPE html>
 <html lang="en"><head>{%metas%}<title>{%title%}</title>
 <link rel="icon" href="/assets/favicon.svg">
@@ -304,7 +307,7 @@ app.layout = html.Div([
         html.Div([html.Img(src="/assets/favicon.svg", alt=""), html.Span("Competitor Insights")], className="brand"),
         html.Div("Guest reviews 2026", className="brand-sub"),
         html.Nav(id="nav", className="nav"),
-        html.Div([html.Div(f"Data: {BUNDLE['source']}", className="side-meta"), html.Div(f"Built {BUNDLE['built']}", className="side-meta")], className="side-foot"),
+        html.Div([html.Div(id="side-links", className="side-links"), html.Div(f"Data: {BUNDLE['source']}", className="side-meta"), html.Div(f"Built {BUNDLE['built']}", className="side-meta")], className="side-foot"),
     ], className="sidebar"),
     html.Main([
         html.Header([
@@ -327,6 +330,12 @@ FILTERS = [Input("f-resort", "value"), Input("f-price", "value"), Input("f-ratin
 @app.callback(Output("nav", "children"), Input("url", "pathname"))
 def nav(path):
     return [dcc.Link(label, href=href, className="nav-link active" if path == href else "nav-link") for href, label in NAV]
+
+
+@app.callback(Output("side-links", "children"), Input("url", "pathname"))
+def side_links(_):
+    data = [html.A("Data", href="/admin/data")] if config.CAN_UPLOAD and session.get("user") in config.ADMINS else []
+    return data + [html.A("Sign out", href="/logout")]
 
 
 @app.callback(Output("f-comp", "options"), Output("f-comp", "value"), Output("f-comp", "placeholder"),

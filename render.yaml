@@ -1,0 +1,24 @@
+# Render Blueprint: about $7.25 a month. The data is NOT in git: an admin uploads it at /admin/data
+# after the first deploy and it stays on the disk. Steps and the free variant: docs/deploy-render.md
+services:
+  - type: web
+    name: competitor-insights
+    runtime: python
+    plan: 0.5c-512mb         # $7 a month, never sleeps; a disk needs a paid plan
+    region: singapore        # closest Render region to Goa
+    buildCommand: pip install -r requirements-app.txt
+    startCommand: gunicorn wsgi:app --workers 1 --threads 4 --timeout 120 --bind 0.0.0.0:$PORT
+    healthCheckPath: /login
+    disk:                    # $0.25 a month
+      name: competitor-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: COMPETITOR_DATA_DIR
+        value: /var/data
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DASHBOARD_USERS      # from .env, written by `python set_password.py`
+        sync: false
+      - key: DASHBOARD_ADMINS     # user names that may upload data, e.g. pawel
+        sync: false

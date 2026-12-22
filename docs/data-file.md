@@ -8,7 +8,8 @@ tables = schema.load()["tables"]
 tables["reviews"].final_rating.max()      # never above 5
 ```
 
-Only open pickle files you built yourself: opening one can run code.
+A pickle can run code when it is opened, so `schema.load()` accepts only the parts a table needs. Don't open a stranger's file with
+`pickle.load` or `pandas.read_pickle`.
 
 | Table | One row per | Main columns |
 |---|---|---|

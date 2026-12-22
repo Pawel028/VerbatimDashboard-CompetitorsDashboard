@@ -103,3 +103,23 @@ a { color: var(--ocean); }
 .toolbar .dd { width: 250px; }
 .kpi-note b { color: var(--ink); font-weight: 600; }
 .verdict-list { margin: 4px 0 8px; padding-left: 18px; color: var(--ink-soft); line-height: 1.6; }
+
+/* sign-in and data upload */
+.login-body { background: linear-gradient(160deg, #0F6D7E 0%, var(--ocean-deep) 55%, var(--ocean-ink) 100%); }
+.login-panel { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 40px; }
+.login-form { width: 100%; max-width: 380px; background: #fff; border: 1px solid var(--line); border-radius: 20px;
+  padding: 36px 34px; box-shadow: 0 20px 50px -30px rgba(8,59,69,.35); display: flex; flex-direction: column; }
+.login-form h2 { font-family: var(--serif); font-size: 30px; margin: 0; font-weight: 600; }
+.login-sub { color: var(--ink-soft); margin: 2px 0 22px; }
+.login-form label { font-size: 12px; font-weight: 600; color: var(--ink-soft); margin: 10px 0 6px; }
+.login-form input[type=text], .login-form input[type=password] { padding: 11px 13px; border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 15px; }
+.login-form input:focus { outline: 2px solid rgba(0,128,154,.25); border-color: var(--ocean); }
+.login-form button { margin-top: 22px; background: var(--ocean); color: #fff; border: 0; border-radius: 10px; padding: 12px; font: 600 15px var(--sans); cursor: pointer; }
+.login-form button:hover { background: var(--ocean-deep); }
+.login-error { background: #FBEDEA; color: #8F2F1C; border: 1px solid #F1C7BC; border-radius: 10px; padding: 10px 12px; font-size: 13px; margin-bottom: 6px; }
+.login-foot { color: var(--muted); font-size: 12px; margin: 18px 0 0; text-align: center; }
+.login-form input[type=file] { padding: 10px; border: 1px dashed var(--line); border-radius: 10px; font: inherit; font-size: 13px; background: var(--sand, #F7F3EC); }
+.login-ok { background: #E6F3F4; color: #0B5560; border: 1px solid #BFDFE3; border-radius: 10px; padding: 10px 12px; font-size: 13px; margin-bottom: 6px; }
+.login-foot a { color: var(--ocean); }
+.side-links { display: flex; gap: 14px; margin-bottom: 10px; }
+.side-links a { color: #D8ECEF; font-size: 13px; }

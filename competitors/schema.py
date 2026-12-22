@@ -7,6 +7,9 @@ save() refuses to write a file that does not pass validate(). docs/data-file.md 
 """
 from __future__ import annotations
 
+import base64
+import io
+import lzma
 import pickle
 from pathlib import Path
 
@@ -112,16 +115,98 @@ def save(bundle: dict, path: Path) -> None:
     tmp.replace(path)
 
 
-def load(path: Path = config.PICKLE) -> dict:
-    """Load the data file. Only open files you built yourself: a pickle can run code when it is opened."""
-    if not Path(path).exists():
-        raise FileNotFoundError(f"{path} not found. Run: python build_pickle.py")
-    with open(path, "rb") as fh:
-        try:
-            bundle = pickle.load(fh)
-        except Exception as e:      # usually a file made with another pandas version
-            raise ValueError(f"{path} cannot be read with pandas {pd.__version__} ({e}). Run: python build_pickle.py") from e
+# ---------------------------------------------------------------- safe loading
+# Unpickling can run code, so the server only accepts the classes a pandas DataFrame
+# needs. Anything else (os.system, eval, pandas.read_pickle, ...) is refused.
+_BUILTINS = {"slice", "list", "dict", "set", "frozenset", "tuple", "complex", "bytearray", "object",
+             "int", "float", "str", "bool", "bytes", "range"}
+_PANDAS_MODULES = ("pandas._libs.", "pandas.core.arrays", "pandas.core.indexes", "pandas.core.internals",
+                   "pandas.core.dtypes", "pandas.core.frame", "pandas.core.series", "pandas.arrays",
+                   "pandas.core.sparse", "pandas.core.base")
+_PANDAS_TOP = {"DataFrame", "Series", "Index", "RangeIndex", "DatetimeIndex", "MultiIndex", "Int64Dtype",
+               "Int32Dtype", "Float64Dtype", "BooleanDtype", "StringDtype", "CategoricalDtype",
+               "DatetimeTZDtype", "Categorical", "Timestamp", "Timedelta", "NaT", "ArrowDtype"}
+_PANDAS_BLOCKED = ("io", "eval", "read_", "computation", "plotting", "util", "compat", "api", "tseries.holiday")
+_NUMPY_NAMES = {"dtype", "ndarray", "_reconstruct", "_frombuffer", "scalar", "bool_", "datetime64",
+                "timedelta64", "float64", "int64"}
+
+
+def _allowed(module: str, name: str) -> bool:
+    if module == "builtins":
+        return name in _BUILTINS
+    if module in ("copyreg",) and name in ("_reconstructor",):
+        return True
+    if module == "_codecs" and name == "encode":
+        return True
+    if module == "datetime" and name in ("datetime", "date", "timedelta", "timezone", "time"):
+        return True
+    if module == "collections" and name == "OrderedDict":
+        return True
+    if module == "zoneinfo" and name == "ZoneInfo":
+        return True
+    if module.split(".")[0] == "numpy":
+        return name in _NUMPY_NAMES or name.endswith("DType") or module in ("numpy.dtypes",)
+    if module == "pandas":
+        return name in _PANDAS_TOP
+    if module.startswith("pandas."):
+        if any(b in module.split(".") or module.startswith(f"pandas.{b}") for b in _PANDAS_BLOCKED):
+            return False
+        return module.startswith(_PANDAS_MODULES) and not name.startswith(("read_", "eval", "to_"))
+    return False
+
+
+class UnsafePickle(pickle.UnpicklingError):
+    pass
+
+
+class _SafeUnpickler(pickle.Unpickler):
+    def find_class(self, module, name):
+        if not _allowed(module, name):
+            raise UnsafePickle(f"refused: the file asks for {module}.{name}, which a dashboard data file never needs")
+        return super().find_class(module, name)
+
+
+def read(raw: bytes) -> dict:
+    """The bundle in the bytes of a data file. Raises ValueError when it is unsafe, unreadable or not valid."""
+    try:
+        bundle = _SafeUnpickler(io.BytesIO(raw)).load()
+    except UnsafePickle as e:
+        raise ValueError(str(e)) from e
+    except Exception as e:                  # damaged, or made with another pandas version
+        raise ValueError(f"cannot be read with pandas {pd.__version__} ({type(e).__name__}: {e})") from e
     problems = validate(bundle)
     if problems:
-        raise ValueError(f"{path} is not valid:\n  " + "\n  ".join(problems))
+        raise ValueError("does not match the dashboard format:\n  " + "\n  ".join(problems))
     return bundle
+
+
+def to_text(raw: bytes) -> str:
+    """The bytes of a data file as compressed text, for Render's secret files."""
+    return base64.b64encode(lzma.compress(raw, preset=9)).decode("ascii")
+
+
+def from_text(text: str) -> dict:
+    try:
+        raw = lzma.decompress(base64.b64decode("".join(text.split()), validate=True))
+    except (ValueError, lzma.LZMAError, EOFError) as e:
+        raise ValueError("is incomplete or damaged. Copy the whole of Data/competitor_data.txt again.") from e
+    return read(raw)
+
+
+def load_current() -> dict:
+    """What the dashboard shows: the data file, or on Render's free plan the secret file."""
+    if not config.PICKLE.exists() and config.SECRET_TEXT.exists():
+        try:
+            return from_text(config.SECRET_TEXT.read_text(encoding="utf-8"))
+        except ValueError as e:
+            raise ValueError(f"{config.SECRET_TEXT} {e}") from e
+    return load(config.PICKLE)
+
+
+def load(path: Path = config.PICKLE) -> dict:
+    if not Path(path).exists():
+        raise FileNotFoundError(f"{path} not found. Run: python build_pickle.py")
+    try:
+        return read(Path(path).read_bytes())
+    except ValueError as e:
+        raise ValueError(f"{path} {e}\nRun: python build_pickle.py") from e

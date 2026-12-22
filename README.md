@@ -19,7 +19,13 @@ Excel, CSV and pickle file out of git. You need the workbook to run the dashboar
 2. Create a folder named `Data` next to `app.py` and put the workbook in it. Its name must contain `Competitors`,
    for example `La Cabana Competitors.xlsx`. The sheets it needs are listed [below](#the-workbook).
 
-3. Build the data file, check it and start the dashboard:
+3. Create your login. It is saved in `.env`, which stays out of git:
+
+   ```powershell
+   python set_password.py
+   ```
+
+4. Build the data file, check it and start the dashboard:
 
    ```powershell
    python build_pickle.py        # Excel -> Data\competitor_data.pkl
@@ -27,7 +33,9 @@ Excel, CSV and pickle file out of git. You need the workbook to run the dashboar
    python app.py                 # open http://127.0.0.1:8060
    ```
 
-Repeat step 3 after changing the workbook, or the limits in `competitors/config.py`.
+Repeat step 4 after changing the workbook, or the limits in `competitors/config.py`.
+
+To put it online, follow [docs/deploy-render.md](docs/deploy-render.md).
 
 ## Pages
 
@@ -51,6 +59,8 @@ The filters at the top apply to every page: your resort, price category, rating 
 
 ```
 app.py                     the dashboard: pages and filters
+set_password.py            creates logins in .env
+wsgi.py, render.yaml       server start and Render setup
 build_pickle.py            workbook -> Data/competitor_data.pkl
 competitors/config.py      file locations, price and rating limits
 competitors/data.py        reads the workbook, puts hotels into categories
@@ -58,13 +68,15 @@ competitors/nlp.py         themes, issues and tone of the review text
 competitors/analytics.py   shares, and the resort against its competitors
 competitors/schema.py      what the data file must contain; saving and loading
 competitors/charts.py      charts
-tests/                     data file, analytical and page tests
+competitors/auth.py        sign-in page and session guard
+competitors/upload.py      data upload page for admins
+tests/                     data file, analytical, page and login tests
 docs/data-file.md          columns of the data file and the category rules
 ```
 
 ## Good to know
 
-* **No sign-in.** The dashboard is meant for your own computer. Add a sign-in before putting it on a server.
+* **Sign-in.** Every page needs a login. Where the server has a disk, the users in `DASHBOARD_ADMINS` can upload data at `/admin/data`.
 * **Like for like.** Guests are more critical on Booking.com than on TripAdvisor, and hotels have different mixes of
   the two. Competitors are therefore measured on the resort's own mix of sites. Sites where one side has fewer than 5
   reviews are left out of the comparison, but "Fix first" does count them.

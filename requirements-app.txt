@@ -1,0 +1,6 @@
+# What the dashboard needs to run. Render installs only this file.
+dash>=4.0
+plotly>=6.0
+pandas>=3.0
+python-dotenv>=1.0
+gunicorn>=22.0 ; platform_system != "Windows"

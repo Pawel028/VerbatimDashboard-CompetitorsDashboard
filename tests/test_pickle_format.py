@@ -4,7 +4,7 @@ import copy
 import pandas as pd
 import pytest
 
-from competitors import schema
+from competitors import config, schema
 
 
 def test_file_is_valid(bundle):
@@ -56,3 +56,17 @@ def test_damaged_data_is_refused(bundle, tmp_path, damage):
 def test_other_files_are_refused():
     assert schema.validate({"something": "else"})
     assert schema.validate(copy.copy([1, 2, 3]))
+
+
+def test_text_version_holds_the_same_data_and_fits_render(bundle):
+    text = schema.to_text(config.PICKLE.read_bytes())
+    assert len(text) <= config.SECRET_LIMIT
+    again = schema.from_text(text + "\r\n")        # pasting may add a line end
+    for name, df in bundle["tables"].items():
+        pd.testing.assert_frame_equal(df, again["tables"][name])
+
+
+@pytest.mark.parametrize("cut", [lambda t: t[:-400], lambda t: t[400:], lambda t: "", lambda t: "hello"])
+def test_incomplete_text_is_refused(cut):
+    with pytest.raises(ValueError, match="incomplete or damaged"):
+        schema.from_text(cut(schema.to_text(config.PICKLE.read_bytes())))

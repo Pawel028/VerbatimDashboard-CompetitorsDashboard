@@ -1,5 +1,4 @@
-dash>=4.0
-plotly>=6.0
-pandas>=2.2
+# Dashboard + building the data file + tests.
+-r requirements-app.txt
 openpyxl>=3.1
 pytest>=8.0
