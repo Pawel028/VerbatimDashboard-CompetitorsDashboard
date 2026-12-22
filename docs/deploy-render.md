@@ -53,6 +53,8 @@ Choose `Data\competitor_data.pkl` and click **Check and upload**. The dashboard 
 
 ## If something goes wrong
 
+* **The Data page keeps coming back after an upload**: in Render, open the service and choose **Manual Deploy > Restart service**.
+  The uploaded file is on the disk and is loaded at the start.
 * **"That user name and password don't match"** with the right password: `DASHBOARD_USERS` was probably copied incompletely.
   Copy the whole value again, without quotes or spaces.
 * **"Not allowed" on the Data page**: your user name is missing from `DASHBOARD_ADMINS`.

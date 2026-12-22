@@ -70,7 +70,7 @@ competitors/schema.py      what the data file must contain; saving and loading
 competitors/charts.py      charts
 competitors/auth.py        sign-in page and session guard
 competitors/upload.py      data upload page for admins
-tests/                     data file, analytical, page and login tests
+tests/                     data file, analytical, page, login and server tests
 docs/data-file.md          columns of the data file and the category rules
 ```
 

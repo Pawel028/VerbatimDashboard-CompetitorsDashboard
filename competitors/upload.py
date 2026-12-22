@@ -25,7 +25,7 @@ def _page(body: str) -> str:
 
 
 def _form(message: str = "", ok: bool = False) -> str:
-    token = session["upload_csrf"] = secrets.token_urlsafe(24)
+    token = session.setdefault("upload_csrf", secrets.token_urlsafe(24))     # one per session, so two open tabs both work
     if config.PICKLE.exists():
         now = f"The dashboard uses the file saved on {datetime.fromtimestamp(config.PICKLE.stat().st_mtime):%d %b %Y at %H:%M} (server time)."
     else:
