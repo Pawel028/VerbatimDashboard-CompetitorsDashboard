@@ -80,7 +80,7 @@ docs/data-file.md          columns of the data file and the category rules
 * **Like for like.** Guests are more critical on Booking.com than on TripAdvisor, and hotels have different mixes of
   the two. Competitors are therefore measured on the resort's own mix of sites. Sites where one side has fewer than 5
   reviews are left out of the comparison, but "Fix first" does count them.
-  So the resort's *compared* numbers change with the competitors you choose. The big numbers on the Overview count all
-  its reviews and stay the same; the line below each names the sites used for the comparison.
+  So the resort's *compared* numbers change with the competitors you choose. The big numbers, the "all reviews" bars and
+  the dark upright bars count all the resort's reviews and stay the same. Light teal and gold are the fair comparison.
 * **Text analysis** is rule based and reads English and Hinglish. Reviews in other languages count in the ratings only.
 * **Before pushing**, `git status --ignored` should list `Data/` under "Ignored files".

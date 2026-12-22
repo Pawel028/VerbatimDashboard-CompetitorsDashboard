@@ -9,6 +9,7 @@ from . import analytics, config
 from .analytics import SENTIMENTS
 
 OCEAN, GOLD = "#00809A", "#B8860B"
+OCEAN_LIGHT = "#7FC4D1"        # the resort again, on part of its reviews
 INK, INK_SOFT, MUTED, GRID, SAND = "#17323A", "#4B6168", "#8A9A9E", "#E8E2D6", "#F7F3EC"
 POS, NEU, NEG = "#0F7C8C", "#B9B4AA", "#C8553D"
 SENTIMENT_COLORS = {"Positive": POS, "Neutral": NEU, "Negative": NEG}
@@ -42,19 +43,27 @@ def short(name: str, n: int = 30) -> str:
 
 # ------------------------------------------------------------------ resort vs competitors
 def dumbbell(d: pd.DataFrame, key: str, resort: str, noun: str) -> go.Figure:
-    """Resort and competitor share per row, joined by a line."""
+    """Per row: the resort on all its reviews (own), and resort and competitors on the sites they share, joined by a line."""
     if d.empty:
         return empty()
     d = d.iloc[::-1]
-    fig = go.Figure()
-    for r in d.itertuples():
+    both = d[d.comp.notna()]
+    fig = go.Figure()                    # a bar, a big and a small dot: all stay visible on the same spot
+    for r in both.itertuples():
         fig.add_shape(type="line", x0=r.resort, x1=r.comp, y0=getattr(r, key), y1=getattr(r, key),
                       line=dict(color=GRID, width=4), layer="below")
-    fig.add_scatter(x=d.comp, y=d[key], mode="markers", name="Competitors", marker=_dot(GOLD),
-                    hovertemplate=f"<b>%{{y}}</b><br>Competitors: %{{x:.1%}} {noun}<extra></extra>")
-    fig.add_scatter(x=d.resort, y=d[key], mode="markers", name=resort, marker=_dot(OCEAN), customdata=d.resort_n,
-                    hovertemplate=f"<b>%{{y}}</b><br>{resort}: %{{x:.1%}} {noun}<br>%{{customdata}} reviews<extra></extra>")
-    return fig.update_layout(height=90 + 31 * len(d), xaxis=dict(tickformat=".1~%", rangemode="tozero", title="Share of reviews"))
+    if len(both):
+        fig.add_scatter(x=both.comp, y=both[key], mode="markers", name="Competitors, shared sites", marker=_dot(GOLD, 16), cliponaxis=False,
+                        hovertemplate=f"<b>%{{y}}</b><br>Competitors, shared sites: %{{x:.1%}} {noun}<extra></extra>")
+        fig.add_scatter(x=both.resort, y=both[key], mode="markers", name=f"{short(resort, 24)}, shared sites", marker=_dot(OCEAN_LIGHT, 10), cliponaxis=False,
+                        customdata=both.resort_n,
+                        hovertemplate=f"<b>%{{y}}</b><br>{resort}, shared sites: %{{x:.1%}} {noun}<br>%{{customdata:.0f}} reviews<extra></extra>")
+    fig.add_scatter(x=d.own, y=d[key], mode="markers", name=f"{short(resort, 24)}, all reviews", marker=dict(symbol="line-ns", size=13, line=dict(color=OCEAN, width=5)), cliponaxis=False, customdata=d.own_n,
+                    hovertemplate=f"<b>%{{y}}</b><br>{resort}, all reviews: %{{x:.1%}} {noun}<br>%{{customdata}} reviews<extra></extra>")
+    top = max(d[["own", "resort", "comp"]].max().max(), .01)
+    return fig.update_layout(height=130 + 31 * len(d), legend_traceorder="reversed",
+                             yaxis=dict(categoryorder="array", categoryarray=d[key].tolist()),
+                             xaxis=dict(tickformat=".1~%", range=[-.03 * top, 1.05 * top], title="Share of reviews"))
 
 
 def gap(d: pd.DataFrame, key: str) -> go.Figure:
@@ -123,7 +132,7 @@ def heatmap(share: pd.DataFrame, n: pd.Series, resort: str) -> go.Figure:
 
 # ------------------------------------------------------------------ overview
 def stacked(shares: pd.DataFrame, labels: dict[str, str]) -> go.Figure:
-    """Sentiment split, one bar per side."""
+    """Sentiment split, one bar per column of shares that has a label."""
     if shares.empty:
         return empty()
     fig = go.Figure()
@@ -133,20 +142,23 @@ def stacked(shares: pd.DataFrame, labels: dict[str, str]) -> go.Figure:
                     text=[f"{shares.loc[s, k]:.0%}" if shares.loc[s, k] >= .05 else "" for k in labels], textposition="inside",
                     insidetextanchor="middle", textangle=0, textfont=dict(color=INK if s == "Neutral" else "white"),
                     hovertemplate=f"<b>%{{y}}</b><br>{s}: %{{x:.1%}}<extra></extra>")
-    return fig.update_layout(barmode="stack", height=300, bargap=.45, xaxis=dict(tickformat=".0%", range=[0, 1], showgrid=False),
-                             yaxis=dict(autorange="reversed"))
+    return fig.update_layout(barmode="stack", height=340, bargap=.45, xaxis=dict(tickformat=".0%", range=[0, 1], showgrid=False),
+                             yaxis=dict(autorange="reversed", tickvals=list(labels.values()), ticktext=[v.replace(", ", "<br>", 1) for v in labels.values()]))
 
 
-def stars(shares: pd.DataFrame, resort: str) -> go.Figure:
+def stars(shares: pd.DataFrame, labels: dict[str, str]) -> go.Figure:
+    """Share of reviews per star, one bar per column of shares that has a label."""
     if shares.empty:
         return empty()
     x = [f"{s} ★" for s in shares.index]
     fig = go.Figure()
-    for k, name, color in (("resort", resort, OCEAN), ("comp", "Competitors", GOLD)):
+    colors = {"all": OCEAN, "resort": OCEAN_LIGHT, "comp": GOLD}
+    for k, name in labels.items():
+        color = colors[k]
         fig.add_bar(x=x, y=shares[k], name=name, marker=dict(color=color, cornerradius=4), text=[f"{v:.0%}" for v in shares[k]],
                     textposition="outside", cliponaxis=False, textfont=dict(color=INK_SOFT),
                     hovertemplate=f"<b>%{{x}}</b><br>{name}: %{{y:.1%}}<extra></extra>")
-    return fig.update_layout(height=300, bargroupgap=.06, xaxis=dict(showgrid=False),
+    return fig.update_layout(height=340, bargroupgap=.06, xaxis=dict(showgrid=False),
                              yaxis=dict(tickformat=".0%", showgrid=True, gridcolor=GRID))
 
 
@@ -219,8 +231,11 @@ def subratings(d: pd.DataFrame, resort: str) -> go.Figure:
     fig = go.Figure()
     d = d.iloc[::-1]
     for r in d.itertuples():
-        fig.add_shape(type="line", x0=r.resort, x1=r.comp, y0=r.Index, y1=r.Index, line=dict(color=GRID, width=4), layer="below")
+        if r.comp == r.comp:
+            fig.add_shape(type="line", x0=r.resort, x1=r.comp, y0=r.Index, y1=r.Index, line=dict(color=GRID, width=4), layer="below")
     for k, name, color in (("comp", "Competitors", GOLD), ("resort", resort, OCEAN)):
+        if d[k].isna().all():
+            continue
         fig.add_scatter(x=d[k], y=d.index, mode="markers", name=name, marker=_dot(color), customdata=d[f"{k}_n"],
                         hovertemplate=f"<b>%{{y}}</b><br>{name}: %{{x:.2f}} ★<br>%{{customdata:,}} ratings<extra></extra>")
     lo = min(4.0, d[["resort", "comp"]].min().min() - .1)

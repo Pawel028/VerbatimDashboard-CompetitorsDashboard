@@ -54,6 +54,41 @@ def test_the_resorts_headline_numbers_do_not_depend_on_the_competitors():
     def headline(chosen):
         row = dash_app.page_overview(dash_app.Scope(dash_app.DEFAULT_ID, None, None, chosen, None)).children[1]
         return [k.children[1].children for k in row.children[:4]]       # rating, complaints, replies, price
-    everyone = headline(None)
+
+    def fixed_bars(chosen):
+        s = dash_app.Scope(dash_app.DEFAULT_ID, None, None, chosen, None)
+        return dash_app.split(s.a, s.b, "sentiment", dash_app.an.SENTIMENTS)["all"].tolist() + dash_app.split(s.a, s.b, "stars", [5, 4, 3, 2, 1])["all"].tolist()
+    everyone, bars = headline(None), fixed_bars(None)
+    assert sum(bars) == pytest.approx(2)            # each of the two distributions adds up to 1
     for hotel in HOTELS.hotel_id[HOTELS.hotel_id != dash_app.DEFAULT_ID]:
         assert headline([hotel]) == everyone, dash_app.NAME[hotel]
+        assert fixed_bars([hotel]) == bars, dash_app.NAME[hotel]
+
+
+@pytest.mark.parametrize("resort", [dash_app.DEFAULT_ID, int(HOTELS.sort_values("n_reviews").hotel_id.iloc[-2])])
+def test_the_resorts_dark_marks_do_not_depend_on_the_competitors(resort):
+    """Every trace of the resort's own reviews, on every page, is the same for each choice of competitor."""
+    name = dash_app.NAME[resort]
+    fixed = {f"{name}, all reviews", f"{dash_app.ch.short(name, 24)}, all reviews"}
+
+    def graphs(node):
+        if isinstance(node, dash_app.dcc.Graph):
+            yield node.figure
+        children = getattr(node, "children", None)
+        for c in children if isinstance(children, (list, tuple)) else [children] if children is not None else []:
+            yield from graphs(c)
+
+    def marks(chosen):
+        s = dash_app.Scope(resort, None, None, chosen, None)
+        out = {}
+        for page in (dash_app.page_overview, dash_app.page_pain, dash_app.page_drivers):
+            for i, fig in enumerate(graphs(page(s))):
+                for t in fig.data:
+                    if t.name in fixed or (page is dash_app.page_drivers and t.name == name):
+                        out[page.__name__, i, t.name] = dict(zip(map(str, t.x), t.y)) if t.type == "bar" else dict(zip(t.y, t.x))
+        return out
+
+    everyone = marks(None)
+    assert len(everyone) >= 4                       # star ratings, issues, talk, praise (and sub-ratings where there are any)
+    for hotel in HOTELS.hotel_id[HOTELS.hotel_id != resort]:
+        assert marks([hotel]) == everyone, dash_app.NAME[hotel]
