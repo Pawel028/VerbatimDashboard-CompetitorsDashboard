@@ -70,12 +70,16 @@ class Scope:
     def compare(self, hits, key, names):
         return an.compare(self.read, hits, key, self.id, self.comp_ids, names)
 
+    def basis(self) -> str:
+        """The review sites behind the like-for-like numbers, as words: 'TripAdvisor and Booking.com'."""
+        return " and ".join(self.weights.index) or "no shared review site"
+
     def note(self) -> str:
         """Which review sites the like-for-like comparison rests on."""
         if self.weights.empty:
             return "No review site has at least 5 written reviews for both sides, so a fair comparison is not possible with these filters."
         left = sorted(set(self.a.source) - set(self.weights.index))
-        text = "Complaints are compared like for like on " + ", ".join(f"{s} ({w:.0%})" for s, w in self.weights.items())
+        text = "Comparisons use only the review sites both sides have, so the resort's compared numbers change with the competitors. Now: " + ", ".join(f"{s} ({w:.0%})" for s, w in self.weights.items())
         if left:
             text += f". {', '.join(left)} left out of the comparison: not enough written reviews on both sides"
         return text + "."
@@ -124,11 +128,20 @@ def table(tid, rows, columns, **kw):
         style_header={"fontWeight": 600, "backgroundColor": ch.SAND, "color": ch.INK_SOFT}, **kw)
 
 
+def versus(own, comp, spec, unit, resort: pd.DataFrame, rival: pd.DataFrame):
+    """Note under a headline number: both sides on the review sites they share, which depend on the competitors chosen."""
+    sites = an.site_weights(resort, rival).index
+    if own != own or not len(sites):
+        return "No review site in common with these competitors, so no fair comparison"
+    return [f"On {' and '.join(sites)}: {fmt(own, spec)}{unit}, competitors ", html.B(f"{fmt(comp, spec)}{unit}")]
+
+
 # ------------------------------------------------------------------ pages
 def page_overview(s: Scope):
     ra, rb = an.like_for_like_mean(s.a, s.b, "final_rating")
     flag = s.read.assign(complains=s.read.review_id.isin(s.complaints.review_id).astype(float))
-    ca, cb = an.like_for_like_mean(flag[flag.hotel_id == s.id], flag[flag.hotel_id != s.id], "complains")
+    fa, fb = flag[flag.hotel_id == s.id], flag[flag.hotel_id != s.id]
+    ca, cb = an.like_for_like_mean(fa, fb, "complains")
     oa, ob = an.like_for_like_mean(s.a, s.b, "owner_replied")
     me = HOTELS[HOTELS.hotel_id == s.id].iloc[0]
     ranked = pd.concat([HOTELS[HOTELS.hotel_id == s.id], s.comp])
@@ -141,31 +154,33 @@ def page_overview(s: Scope):
     worse, better = themes[themes.verdict == "More complaints"], themes[themes.verdict == "Fewer complaints"]
     if len(worse):
         w = worse.sort_values("gap").iloc[-1]
-        cards.append(insight("Behind competitors", w.theme, f"{w.resort:.1%} of the resort's reviews complain about it, against {w.comp:.1%} for competitors."))
+        cards.append(insight("Behind competitors", w.theme, f"On {s.basis()}, {w.resort:.1%} of the resort's reviews complain about it, against {w.comp:.1%} for competitors."))
     elif len(themes) and themes.resort_n.sum():
         w = themes.sort_values("gap").iloc[-1]
         cards.append(insight("Closest to a weak spot", w.theme,
-                             f"{w.resort:.1%} of reviews complain, against {w.comp:.1%} for competitors. The difference is too small to be sure."))
+                             f"On {s.basis()}, {w.resort:.1%} of reviews complain, against {w.comp:.1%} for competitors. The difference is too small to be sure."))
     own = an.fix_first(s.a, s.mentions[s.mentions.hotel_id == s.id])
     if len(own):
         cards.append(insight("Fix first at the resort", own.index[0],
                              f"{int(own.n.iloc[0])} reviews complain and rate the stay {own.rating.iloc[0]:.1f} ★ on average. All the resort's review sites are counted."))
     if len(better):
         b = better.sort_values("gap").iloc[0]
-        cards.append(insight("Ahead of competitors", b.theme, f"Only {b.resort:.1%} of reviews complain, against {b.comp:.1%} for competitors."))
+        cards.append(insight("Ahead of competitors", b.theme, f"On {s.basis()}, only {b.resort:.1%} of reviews complain, against {b.comp:.1%} for competitors."))
     elif (praise.verdict == "More complaints").any():      # verdicts are about frequency; here the hits are praise
         b = praise.sort_values("gap").iloc[-1]
-        cards.append(insight("Praised more than competitors", b.theme, f"{b.resort:.0%} of reviews praise it, against {b.comp:.0%} for competitors."))
+        cards.append(insight("Praised more than competitors", b.theme, f"On {s.basis()}, {b.resort:.0%} of reviews praise it, against {b.comp:.0%} for competitors."))
 
     med = s.comp.avg_room_price.median()
     shares = an.like_for_like_shares(s.a, s.b, "sentiment", an.SENTIMENTS)
     stars = an.like_for_like_shares(s.a, s.b, "stars", [5, 4, 3, 2, 1])
+    rated = " and ".join(an.site_weights(s.a, s.b).index) or "no shared review site"
     return html.Div([
         header("Overview", f"Where {s.name} stands against its competitors, from 2026 guest reviews.", s),
         html.Div([
-            kpi("Average rating", f"{fmt(ra, '.2f')} ★", ["Competitors ", html.B(f"{fmt(rb, '.2f')} ★"), f", like for like. All its reviews: {s.a.final_rating.mean():.2f} ★"]),
-            kpi("Reviews with a complaint", fmt(ca, ".1%"), ["Competitors ", html.B(fmt(cb, ".1%"))]),
-            kpi("Owner replies", fmt(oa, ".0%"), ["Competitors ", html.B(fmt(ob, ".0%"))]),
+            # the big numbers count all the resort's reviews, so they do not move when the competitors change
+            kpi("Average rating", f"{fmt(s.a.final_rating.mean(), '.2f')} ★", versus(ra, rb, ".2f", " ★", s.a, s.b)),
+            kpi("Reviews with a complaint", fmt(fa.complains.mean(), ".1%"), versus(ca, cb, ".1%", "", fa, fb)),
+            kpi("Owner replies", fmt(s.a.owner_replied.mean(), ".0%"), versus(oa, ob, ".0%", "", s.a, s.b)),
             kpi("Room price per night", rupees(me.avg_room_price), ["Competitor median ", html.B(rupees(med))]),
             kpi("Rating rank", f"{rank} of {len(ranked)}" if me.rating_category != config.FEW_REVIEWS else "–", "by adjusted rating"),
             kpi("Category", me.price_category, me.rating_category),
@@ -176,8 +191,8 @@ def page_overview(s: Scope):
              "Ratings are adjusted so that hotels reviewed on different sites can be compared."),
         html.Div([
             card("Sentiment", graph(ch.stacked(shares, {"resort": ch.short(s.name, 24), "comp": "Competitors"})),
-                 "4 stars and more is positive, 2 and less negative. Like for like."),
-            card("Star ratings", graph(ch.stars(stars, s.name)), "Share of reviews per star. Like for like."),
+                 f"4 stars and more is positive, 2 and less negative. Both sides on {rated}."),
+            card("Star ratings", graph(ch.stars(stars, s.name)), f"Share of reviews per star. Both sides on {rated}."),
         ], className="grid-2"),
     ])
 
@@ -211,7 +226,7 @@ def page_pain(s: Scope):
         ], className="grid-2"),
         html.Div([
             card("Specific issues", graph(ch.dumbbell(issues, "issue", s.name, "of reviews")),
-                 "Share of reviews that raise each issue, most frequent at the resort first. Like for like."),
+                 f"Share of reviews that raise each issue, most frequent at the resort first. Both sides on {s.basis()}."),
             card("Reviews with a complaint, by review site", graph(ch.complaints_by_site(sites, s.name)),
                  "Guests are more critical on some sites. Sites with fewer than 5 written reviews are left out."),
         ], className="grid-2"),
@@ -243,9 +258,9 @@ def page_drivers(s: Scope):
         header("Experience drivers", "Which parts of the stay guests talk about, and how each one moves the rating.", s),
         html.Div([
             card("What guests talk about", graph(ch.dumbbell(talk, "theme", s.name, "of reviews mention it")),
-                 "Share of written reviews that mention each theme. Like for like."),
+                 f"Share of written reviews that mention each theme. Both sides on {s.basis()}."),
             card("What guests praise", graph(ch.dumbbell(praise, "theme", s.name, "of reviews praise it")),
-                 "Share of written reviews that praise each theme. Like for like."),
+                 f"Share of written reviews that praise each theme. Both sides on {s.basis()}."),
         ], className="grid-2"),
         html.Div([
             card(f"What moves the rating: {s.name}", graph(ch.rating_impact(ma, s.a[s.a.analysed].final_rating.mean(), order)),

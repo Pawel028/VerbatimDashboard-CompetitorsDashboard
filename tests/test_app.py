@@ -48,3 +48,12 @@ def test_empty_selection_shows_a_message():
 def test_quotes(side):
     assert dash_app.quotes(side, "Food & Dining", None, dash_app.DEFAULT_ID, None, None, None, None)
     assert dash_app.quotes(side, None, "Breakfast", dash_app.DEFAULT_ID, None, None, None, None)
+
+
+def test_the_resorts_headline_numbers_do_not_depend_on_the_competitors():
+    def headline(chosen):
+        row = dash_app.page_overview(dash_app.Scope(dash_app.DEFAULT_ID, None, None, chosen, None)).children[1]
+        return [k.children[1].children for k in row.children[:4]]       # rating, complaints, replies, price
+    everyone = headline(None)
+    for hotel in HOTELS.hotel_id[HOTELS.hotel_id != dash_app.DEFAULT_ID]:
+        assert headline([hotel]) == everyone, dash_app.NAME[hotel]
